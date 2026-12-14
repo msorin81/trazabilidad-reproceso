@@ -49,12 +49,14 @@ S.grafico_por_categoria(df, "stock", modo="foto", height=360)
 a, b = st.columns(2)
 with a:
     st.subheader(f"Por causa · {D.periodo_label(sel)}")
-    ui.show(ui.top_bar(snap, "causa", n=15))
-    ui.detalle_otras(snap, "causa", 15)
+    n = st.slider("Mostrar las principales", 5, 30, 15, key="stk_n_causa")
+    ui.show(ui.top_bar(snap, "causa", n=n))
+    ui.detalle_otras(snap, "causa", n)
 with b:
     st.subheader(f"Por código de producto · {D.periodo_label(sel)}")
-    ui.show(ui.top_bar(snap, "codigo", n=15))
-    ui.detalle_otras(snap, "codigo", 15)
+    n2 = st.slider("Mostrar los principales", 5, 30, 15, key="stk_n_cod")
+    ui.show(ui.top_bar(snap, "codigo", n=n2))
+    ui.detalle_otras(snap, "codigo", n2)
 
 st.subheader(f"Antigüedad del stock · {D.periodo_label(sel)}")
 ag = snap.assign(rango=ui.aging_bucket(snap["dias_en_stock"]))
@@ -77,7 +79,20 @@ ui.headroom(fig, tot_ag.max(), 1.15)
 ui.show(fig)
 
 st.subheader("Matriz categoría × mes (qq)")
-ui.show_pivot(ui.pivot_month(df, "categoria"))
+# el stock es una foto de cada cierre: no se suma entre meses (se promedia); los meses con hoja pero sin
+# stock cuentan como 0
+hojas = sorted(base["periodo"].unique())
+mt = df.pivot_table(index="categoria", columns="periodo", values="qq", aggfunc="sum", fill_value=0) \
+    .reindex(columns=hojas, fill_value=0)
+mt = mt.loc[[x for x in ui.CAT_COLORS if x in mt.index] + [x for x in mt.index if x not in ui.CAT_COLORS]]
+mt.loc["Total"] = mt.sum()
+prom, maxi = mt.mean(axis=1), mt.max(axis=1)
+mt.columns = [D.periodo_label(x) for x in mt.columns]
+mt["Promedio mensual"], mt["Máximo"] = prom, maxi
+mt.index.name = "Categoría"
+ui.show_pivot(mt)
+st.caption("Cada mes es el stock al cierre (una foto): por eso al final se muestran el promedio y el máximo de "
+           "los meses, no la suma. Un mes en 0 tiene hoja pero ninguna estiba «Cuantificado».")
 
 st.subheader(f"Detalle del stock · {D.periodo_label(sel)}")
 ui.detail_table(snap.sort_values("dias_en_stock", ascending=False),
