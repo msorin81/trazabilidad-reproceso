@@ -51,6 +51,22 @@ if not stk.empty:
     agg["t_dias"] = (fecha - agg["t_ingreso"]).dt.days
     u = u.merge(agg, left_on="estiba", right_index=True, how="left")
 
+
+# --- tipo de azúcar de cada estiba: el registro MÁS RECIENTE de ese número en la trazabilidad hasta la fecha del
+# conteo (cualquier estado: también «Pesado»). Los números de estiba se reutilizan entre lotes, por eso no se toma
+# un registro de cualquier época.
+def tipo_por_estiba(f: pd.Timestamp) -> pd.Series:
+    tr = c["traz"]
+    cand = tr[(tr["periodo"] <= pd.Timestamp(f.year, f.month, 1)) &
+              (tr["fecha_ingreso"].isna() | (tr["fecha_ingreso"] <= f))]
+    cand = cand.assign(est=cand["estiba"].astype(str).str.strip().str.lstrip("0")).sort_values("periodo", kind="stable")
+    return cand.drop_duplicates("est", keep="last").set_index("est")["tipo_azucar"]
+
+
+u["t_tipo"] = u["estiba"].map(tipo_por_estiba(fecha)).fillna("Sin cruce")
+TIPOS = [x for x in ui.CAT_COLORS if x in set(u["t_tipo"])] + \
+        [x for x in sorted(set(u["t_tipo"])) if x not in ui.CAT_COLORS]
+
 # ---------------------------------------------------------------------------
 tot, n_est = u["qq"].sum(), len(u)
 pos = u.dropna(subset=["bloque"]).groupby(["zona", "bloque", "columna"]).ngroups
@@ -74,6 +90,38 @@ if not stk.empty:
            help="Diferencia entre el conteo físico y el stock registrado. Ver la conciliación más abajo. "
                 "La hoja de trazabilidad refleja el estado actual del mes, así que en conteos de días "
                 "anteriores del mismo mes puede haber diferencias por movimientos posteriores.")
+
+COLOREAR = st.radio("Colorear el plano por", ["Color del Excel (condición)", "Tipo de azúcar"], horizontal=True,
+                    key="inv_colorear",
+                    help="Color del Excel: la leyenda del formato F-RPR-266. Tipo de azúcar: Blanco, Blanco Especial, "
+                         "Crudo o Mezcla según la trazabilidad (registro más reciente de cada estiba hasta la fecha "
+                         "del conteo).")
+POR_TIPO = COLOREAR == "Tipo de azúcar"
+
+
+def _color_tipo(t: str) -> str:
+    return ui.cat_color(t if t != "Sin cruce" else "(Sin dato)").lstrip("#")
+
+
+if POR_TIPO:
+    # fichas por tipo: cantidad, % y en qué zonas está
+    tt = u.groupby("t_tipo").agg(qq=("qq", "sum"), n=("qq", "size")).reindex(TIPOS)
+    fichas = []
+    for t, r in tt.iterrows():
+        zonas_t = u[u["t_tipo"] == t].groupby("zona")["qq"].sum().sort_values(ascending=False)
+        donde = " · ".join(f"{z}: {ui.fnum(q)}" for z, q in zonas_t.items())
+        fichas.append(
+            f"<div style='flex:1 1 200px;border:1px solid #e3e2de;border-left:6px solid #{_color_tipo(t)};"
+            f"border-radius:6px;padding:6px 10px;background:#fff'>"
+            f"<div style='font-size:.8rem;color:#6D6E71'>{t}</div>"
+            f"<div style='font-size:1.2rem;font-weight:700;color:#1A1A1A'>{ui.fnum(r.qq)} qq</div>"
+            f"<div style='font-size:.8rem;color:#6D6E71'>{ui.fnum(r.qq / tot * 100 if tot else 0)} % · "
+            f"{ui.fnum(r.n, 0)} estibas</div>"
+            f"<div style='font-size:.78rem;color:#1A1A1A;margin-top:2px'>📍 {donde}</div></div>")
+    st.markdown("<div style='display:flex;flex-wrap:wrap;gap:8px;margin:6px 0'>" + "".join(fichas) + "</div>",
+                unsafe_allow_html=True)
+    if (u["t_tipo"] == "Sin cruce").any():
+        st.caption("«Sin cruce»: el número de estiba no aparece en la trazabilidad hasta la fecha del conteo.")
 
 # --- leyenda: colores del Excel con lo que hay en este conteo
 ley = c["inv_leyenda"]
@@ -99,7 +147,8 @@ for nombre, cnt in marcas.value_counts().items():
     chips.append(f'<span style="display:inline-flex;align-items:center;gap:6px;margin:3px 14px 3px 0">'
                  f'<span style="color:{plano.MARCA_TEXTO.get(nombre, "#1A1A1A")}">◀</span>'
                  f'<span style="font-size:.85rem">texto {nombre} en el Excel ({cnt})</span></span>')
-st.markdown('<div style="margin:6px 0 2px 0">' + "".join(chips) + "</div>", unsafe_allow_html=True)
+if not POR_TIPO:  # con «Tipo de azúcar» las fichas de arriba hacen de leyenda
+    st.markdown('<div style="margin:6px 0 2px 0">' + "".join(chips) + "</div>", unsafe_allow_html=True)
 
 # ---------------------------------------------------------------------------
 # Plano por zona
@@ -115,7 +164,7 @@ if buscar:
         st.warning(f"La estiba {buscar} no aparece en el conteo del {fecha:%d/%m/%Y}.")
     else:
         st.success(" · ".join(f"Estiba {buscar}: {r.zona}, bloque {int(r.bloque)}, columna {r.columna}, "
-                              f"{ui.fnum(r.qq)} qq ({r.condicion})" for r in hall.itertuples()))
+                              f"{ui.fnum(r.qq)} qq ({r.condicion} · {r.t_tipo})" for r in hall.itertuples()))
 
 seleccion = []
 if zf.empty:
@@ -129,6 +178,8 @@ else:
     for tab, z in zip(tabs, zf.itertuples()):
         with tab:
             ez = u[u["zona"] == z.zona]
+            if POR_TIPO:
+                ez = ez.assign(color=ez["t_tipo"].map(_color_tipo))
             meta = {"bloques": z.bloques, "niveles": z.niveles, "columnas": str(z.columnas).split(",")}
             fig = plano.figura(ez, meta, compacto=not rotulos, resaltar=resaltar)
             ev = st.plotly_chart(fig, **ui.WIDE, config={"displaylogo": False, "displayModeBar": False},
@@ -147,7 +198,8 @@ else:
                    + ", ".join(sin_ubicar["celda"]))
 
 COLS_DET = {"zona": "Zona", "bloque": "Bloque", "columna": "Columna", "nivel": "Nivel", "celda": "Celda Excel",
-            "estiba": "Estiba", "qq": "Quintales", "condicion": "Tipo (color Excel)", "t_categoria": "Categoría (traz.)",
+            "estiba": "Estiba", "qq": "Quintales", "condicion": "Tipo (color Excel)", "t_tipo": "Tipo de azúcar (traz.)",
+            "t_categoria": "Categoría (traz.)",
             "t_causa": "Causa (traz.)", "t_dias": "Días en stock", "t_ingreso": "Fecha ingreso"}
 
 
@@ -169,10 +221,16 @@ if seleccion:
 # ---------------------------------------------------------------------------
 a, b = st.columns(2)
 with a:
-    st.subheader("Quintales por tipo de producto")
-    g = por_cond["qq"].sort_values()
+    if POR_TIPO:
+        st.subheader("Quintales por tipo de azúcar")
+        g = u.groupby("t_tipo")["qq"].sum().sort_values()
+        colores_g = [f"#{_color_tipo(x)}" for x in g.index]
+    else:
+        st.subheader("Quintales por tipo de producto")
+        g = por_cond["qq"].sort_values()
+        colores_g = [f"#{col_cond.get(x) or 'CCCCCC'}" for x in g.index]
     fig = go.Figure(go.Bar(x=g.values, y=g.index, orientation="h",
-                           marker=dict(color=[f"#{col_cond.get(x) or 'CCCCCC'}" for x in g.index],
+                           marker=dict(color=colores_g,
                                        line=dict(color="#9A9B9D", width=1)),
                            text=[ui.fnum(v) for v in g.values], textposition="outside",
                            hovertemplate="%{y}: %{x:,.1f} qq<extra></extra>"))
@@ -181,12 +239,25 @@ with a:
     fig.update_yaxes(type="category")
     ui.show(fig)
 with b:
-    st.subheader("Quintales por zona")
+    st.subheader("Quintales por zona" + (" y tipo de azúcar" if POR_TIPO else ""))
     gz = u.groupby(["zona_orden", "zona"])["qq"].sum().reset_index().sort_values("zona_orden")
-    fig = go.Figure(go.Bar(x=gz["zona"], y=gz["qq"], marker_color=ui.BLUE,
-                           text=[ui.fnum(v) for v in gz["qq"]], textposition="outside",
-                           hovertemplate="%{x}: %{y:,.1f} qq<extra></extra>"))
-    ui.style(fig, height=max(220, 60 + 42 * len(g)), legend=False)
+    if POR_TIPO:  # qué tipo de azúcar hay en cada zona
+        fig = go.Figure()
+        gzt = u.groupby(["zona_orden", "zona", "t_tipo"])["qq"].sum().reset_index().sort_values("zona_orden")
+        for t in TIPOS:
+            s = gzt[gzt["t_tipo"] == t]
+            col = f"#{_color_tipo(t)}"
+            fig.add_bar(x=s["zona"], y=s["qq"], name=t, marker_color=col, text=[ui.fnum(v) for v in s["qq"]],
+                        textposition="inside", textfont_color=ui.tinta(col),
+                        hovertemplate=f"%{{x}} · {t}: %{{y:,.1f}} qq<extra></extra>")
+        fig.update_layout(barmode="stack")
+        ui.add_totals(fig, gz["zona"], gz["qq"])
+        fig.update_xaxes(categoryorder="array", categoryarray=list(gz["zona"]))
+    else:
+        fig = go.Figure(go.Bar(x=gz["zona"], y=gz["qq"], marker_color=ui.BLUE,
+                               text=[ui.fnum(v) for v in gz["qq"]], textposition="outside",
+                               hovertemplate="%{x}: %{y:,.1f} qq<extra></extra>"))
+    ui.style(fig, height=max(260, 60 + 42 * len(g)), legend=POR_TIPO)
     ui.headroom(fig, gz["qq"].max(), 1.2)
     ui.show(fig)
 
@@ -221,7 +292,7 @@ else:
                f"{D.periodo_label(per_t)}. Los números de estiba se repiten entre lotes, así que la comparación "
                "suma los quintales por número de estiba.")
     fis = u.groupby("estiba").agg(qq_fisico=("qq", "sum"), ubicacion=("zona", lambda x: " / ".join(sorted(set(x)))),
-                                  tipo=("condicion", "first"))
+                                  tipo=("condicion", "first"), tipo_az=("t_tipo", "first"))
     trz = stk.assign(estiba=stk["estiba"].astype(str).str.strip().str.lstrip("0")).groupby("estiba").agg(
         qq_traz=("qq", "sum"), categoria=("categoria", "first"), causa=("causa", "first"))
     cc = fis.join(trz, how="outer")
@@ -241,13 +312,13 @@ else:
     dif = cc[cc["estado_conc"] != "Cuadra"].reset_index().rename(columns={
         "estiba": "Estiba", "qq_fisico": "QQ físico", "qq_traz": "QQ trazabilidad", "diferencia": "Diferencia",
         "estado_conc": "Resultado", "ubicacion": "Zona", "tipo": "Tipo (color Excel)", "categoria": "Categoría (traz.)",
-        "causa": "Causa (traz.)"})
+        "causa": "Causa (traz.)", "tipo_az": "Tipo de azúcar"})
     if dif.empty:
         st.success("Todas las estibas cuadran entre el conteo físico y la trazabilidad.")
     else:
         dif = dif[["Estiba", "Resultado", "QQ físico", "QQ trazabilidad", "Diferencia", "Zona", "Tipo (color Excel)",
-                   "Categoría (traz.)", "Causa (traz.)"]].sort_values(["Resultado", "Estiba"])
-        for c_ in ("Zona", "Tipo (color Excel)", "Categoría (traz.)", "Causa (traz.)"):
+                   "Tipo de azúcar", "Categoría (traz.)", "Causa (traz.)"]].sort_values(["Resultado", "Estiba"])
+        for c_ in ("Zona", "Tipo (color Excel)", "Tipo de azúcar", "Categoría (traz.)", "Causa (traz.)"):
             dif[c_] = dif[c_].fillna("—")
         st.dataframe(dif, **ui.WIDE, hide_index=True,
                      column_config={c_: st.column_config.NumberColumn(format="%.1f")

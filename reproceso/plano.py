@@ -62,7 +62,7 @@ def figura(est: pd.DataFrame, zona_meta: dict, compacto: bool, resaltar: set[str
             marcas_x.append(c + 1 - pad - 0.06); marcas_y.append(y0 + alto_slot / 2)
             marcas_c.append(MARCA_TEXTO.get(tx, TINTA))
         info = [f"<b>Estiba {r['estiba']}</b> · {ui.fnum(r['qq'])} qq",
-                f"{r['condicion']}",
+                f"{r['condicion']}" + (f" · <b>{r['t_tipo']}</b>" if isinstance(r.get("t_tipo"), str) else ""),
                 f"Bloque {b} · columna {etiquetas[c] if c < n_c else c + 1} · nivel {nv + 1} (celda {r['celda']})"]
         if tx:
             info.append(f"Texto en {tx} en el Excel")
