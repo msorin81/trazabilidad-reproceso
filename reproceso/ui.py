@@ -224,9 +224,8 @@ def detalle_otras(df: pd.DataFrame, dim: str, n: int, value="qq", por: str = "ca
         por_cat = " · ".join(f"{c}: {fnum(v)} qq" for c, v in
                              resto.groupby("categoria")[value].sum().sort_values(ascending=False).items() if v)
         st.caption(f"Por {por}: {por_cat}. Sube el control «Mostrar los principales» para verlas en el gráfico.")
-        cfg = {c: st.column_config.NumberColumn(c, format="%.1f") for c in t.columns if c != "Estibas"}
-        cfg["Estibas"] = st.column_config.NumberColumn("Estibas", format="%d")
-        st.dataframe(t, **WIDE, column_config=cfg, height=min(420, 38 + 35 * len(t)))
+        fmt = {c: (lambda v: fnum(v, 0)) if c == "Estibas" else (lambda v: fnum(v)) for c in t.columns}
+        st.dataframe(t.style.format(fmt), **WIDE, height=min(420, 38 + 35 * len(t)))
 
 
 def top_bar(df: pd.DataFrame, dim: str, value="qq", n=15, label: str | None = None,
@@ -292,9 +291,10 @@ def show_pivot(p: pd.DataFrame, height: int | None = None):
     if p.empty:
         st.info("Sin datos para los filtros seleccionados.")
         return
-    cfg = {c: st.column_config.NumberColumn(c, format="%.1f") for c in p.columns}
     extra = {"height": height} if height else {}  # Streamlit ≥1.4x no acepta height=None
-    st.dataframe(p, **WIDE, column_config=cfg, **extra)
+    # formato es-CO (5.794,0) igual que en los gráficos; el valor sigue siendo numérico para ordenar
+    num = [c for c in p.columns if pd.api.types.is_numeric_dtype(p[c])]
+    st.dataframe(p.style.format(lambda v: fnum(v), subset=num), **WIDE, **extra)
 
 
 # ---------------------------------------------------------------------------

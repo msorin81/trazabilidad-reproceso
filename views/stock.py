@@ -126,14 +126,16 @@ mt = mt.loc[[x for x in ui.CAT_COLORS if x in mt.index] + [x for x in mt.index i
 mt.loc["Total"] = mt.sum()
 prom, maxi = mt.mean(axis=1), mt.max(axis=1)
 mt.columns = [D.periodo_label(x) for x in mt.columns]
+meses_cols = list(mt.columns)
 mt["Promedio mensual"], mt["Máximo"] = prom, maxi
+mt = mt[["Promedio mensual", "Máximo"] + meses_cols]  # el resumen primero: visible sin desplazarse
 mt.index.name = "Tipo de azúcar" if POR_TIPO else "Categoría"
 ui.show_pivot(mt)
-st.caption("Cada mes es el stock al cierre (una foto): por eso al final se muestran el promedio y el máximo de "
-           "los meses, no la suma. Un mes en 0 tiene hoja pero ninguna estiba «Cuantificado».")
+st.caption("Cada mes es el stock al cierre (una foto): por eso se muestran el promedio y el máximo de "
+           "los meses (primeras columnas), no la suma. Un mes en 0 tiene hoja pero ninguna estiba «Cuantificado».")
 
 st.subheader(f"Detalle del stock · {D.periodo_label(sel)}")
 ui.detail_table(snap.sort_values("dias_en_stock", ascending=False),
-                ["estiba", "qq", "estado", "categoria", "codigo", "fecha_produccion_txt", "fecha_ingreso",
-                 "dias_en_stock", "rango_marcacion", "causa", "tipo_azucar", "presentacion_kg",
+                ["estiba", "qq", "estado", "categoria", "tipo_azucar", "codigo", "fecha_produccion_txt",
+                 "fecha_ingreso", "dias_en_stock", "rango_marcacion", "causa", "presentacion_kg",
                  "observaciones"], key="stk", filename=f"stock_{pd.Timestamp(sel):%Y_%m}")
