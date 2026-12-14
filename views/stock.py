@@ -59,10 +59,30 @@ def _vista(d: pd.DataFrame) -> pd.DataFrame:
 
 dv, snapv = _vista(df), _vista(snap)
 
+if POR_TIPO and not snapv.empty:
+    # cifras claras del mes de la foto: una ficha por tipo (cantidad, % y estibas), en orden de mayor a menor
+    rt = snapv.groupby("categoria").agg(qq=("qq", "sum"), est=("qq", "size")).sort_values("qq", ascending=False)
+    tot_t = rt["qq"].sum()
+    fichas = "".join(
+        f"<div style='flex:1 1 150px;border:1px solid #e3e2de;border-left:6px solid {ui.cat_color(t)};"
+        f"border-radius:6px;padding:6px 10px;background:#fff'>"
+        f"<div style='font-size:.8rem;color:#6D6E71'>{t}</div>"
+        f"<div style='font-size:1.25rem;font-weight:700;color:#1A1A1A'>{ui.fnum(r.qq)} qq</div>"
+        f"<div style='font-size:.8rem;color:#6D6E71'>{ui.fnum(r.qq / tot_t * 100 if tot_t else 0)} % · "
+        f"{ui.fnum(r.est, 0)} estibas</div></div>"
+        for t, r in rt.iterrows())
+    st.markdown(f"<div style='font-size:.9rem;color:#267939;font-weight:700;margin:4px 0'>"
+                f"Stock por tipo de azúcar · cierre de {D.periodo_label(sel)}</div>"
+                f"<div style='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px'>{fichas}</div>",
+                unsafe_allow_html=True)
+
 st.subheader(f"Evolución del stock de fin de mes por {POR}")
 S.grafico_por_categoria(dv, "stock_tipo" if POR_TIPO else "stock", modo="foto", height=360)
 if POR_TIPO and (dv["categoria"] == "(Sin dato)").any():
-    st.caption("«(Sin dato)»: estibas sin tipo de azúcar en el Excel (los libros 2021–2022 no lo traen).")
+    sd = dv[dv["categoria"] == "(Sin dato)"]
+    st.caption(f"«(Sin dato)»: estibas con la columna «Tipo de azúcar» vacía en el Excel "
+               f"({', '.join(D.periodo_label(p) for p in sorted(sd['periodo'].unique())[:6])}"
+               f"{' …' if sd['periodo'].nunique() > 6 else ''}). Los libros 2021–2022 no traen esa columna.")
 
 a, b = st.columns(2)
 with a:
@@ -89,8 +109,8 @@ for cat in [x for x in ui.CAT_COLORS if x in g["categoria"].unique()]:
 fig.update_layout(barmode="stack")
 tot_ag = g.groupby("rango", observed=False)["qq"].sum().reindex(ui.AGING_ORDER).fillna(0)
 ui.add_totals(fig, tot_ag.index, tot_ag.values)
-fig.update_traces(selector=dict(type="bar"), texttemplate="%{y:,.1f}", textposition="inside",
-                  textfont_color="#ffffff")
+fig.update_traces(selector=dict(type="bar"), texttemplate="%{y:,.1f}", textposition="inside")
+fig.for_each_trace(lambda tr: tr.update(textfont_color=ui.tinta(tr.marker.color)) if tr.type == "bar" else None)
 fig.update_xaxes(categoryorder="array", categoryarray=ui.AGING_ORDER)
 ui.style(fig, height=340)
 ui.headroom(fig, tot_ag.max(), 1.15)

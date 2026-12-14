@@ -18,9 +18,10 @@ GRAY = "#898781"
 
 CAT_COLORS = {"No conforme": BLUE, "Avería": ORANGE, "Barredura": AQUA,
               "Rechazado": YELLOW,
-              # tipo de azúcar (vista «Ver por: Tipo de azúcar» del stock): tonos distintos a los de categoría
-              "Blanco": VIOLET, "Blanco Especial": MAGENTA, "Crudo": "#b07a12", "Mezcla": GREEN,
-              "N.A.": "#b5b3ad",
+              # tipo de azúcar (vista «Ver por: Tipo de azúcar» del stock): paleta sobria, luminosidades distintas
+              # blanco = azul acero oscuro · blanco especial = azul acero claro · crudo = café · mezcla = café claro
+              "Blanco": "#4f6f99", "Blanco Especial": "#a9bfdc", "Crudo": "#9c6b34", "Mezcla": "#d2b48c",
+              "N.A.": "#c4c2bc",
               "(Sin dato)": GRAY}
 FLOW_COLORS = {"Ingreso": BLUE, "Disolución": ORANGE, "Stock fin de mes": AQUA}
 AGING_ORDER = ["0–30 días", "31–60 días", "61–90 días", "> 90 días"]
@@ -154,6 +155,14 @@ def _span_months(fig) -> int:
     return (b.year - a.year) * 12 + b.month - a.month + 1
 
 
+def tinta(color: str) -> str:
+    """Color del texto sobre un relleno: oscuro sobre colores claros, blanco sobre oscuros."""
+    c = color.lstrip("#")
+    r, g, b = (int(c[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return "#1a1a1a" if lum > 0.55 else "#ffffff"
+
+
 def stacked_by_category(df: pd.DataFrame, value="qq", x="periodo", title_hover="Quintales",
                         kind="bar") -> go.Figure:
     """Serie mensual apilada por categoría (colores fijos por categoría)."""
@@ -167,7 +176,7 @@ def stacked_by_category(df: pd.DataFrame, value="qq", x="periodo", title_hover="
             fig.add_bar(x=s[x], y=s[value], name=cat, marker_color=cat_color(cat),
                         text=s[value], texttemplate="%{y:,.1f}", textposition="inside",
                         insidetextanchor="middle",
-                        textfont_color="#0b0b0b" if cat_color(cat) == YELLOW else "#ffffff",
+                        textfont_color=tinta(cat_color(cat)),
                         hovertemplate=f"%{{x|%b %Y}}<br>{cat}: %{{y:,.1f}} qq<extra></extra>")
         else:
             fig.add_scatter(x=s[x], y=s[value], name=cat, mode="lines", stackgroup="one",
