@@ -142,7 +142,7 @@ with st.sidebar:
                     st.success("Publicado ✔. La web se actualiza en 1–2 minutos.")
                 st.code(salida or "(sin salida)", language=None)
     else:
-        st.caption("ℹ️ Esta versión se actualiza sola todos los días a las 6:00 p. m. "
+        st.caption("ℹ️ Esta versión se actualiza sola cada día hábil (7, 9 y 11 a. m., 1:30 p. m.) "
                    "y cada vez que se publica desde la app local.")
     st.caption(("Fuente: archivos Excel (OneDrive)" if modo == "excel" else "Fuente: datos publicados") +
                f"  \n{len(traz):,} registros de trazabilidad · {len(tiq):,} tiquetes".replace(",", "."))

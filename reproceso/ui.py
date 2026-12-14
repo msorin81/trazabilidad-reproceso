@@ -205,6 +205,7 @@ def detalle_otras(df: pd.DataFrame, dim: str, n: int, value="qq"):
         t["Total"] = t.sum(axis=1)
         t["Estibas"] = resto.groupby(dim).size()
         t = t.sort_values("Total", ascending=False)
+        t = t[["Total", "Estibas"] + [c for c in t.columns if c not in ("Total", "Estibas")]]  # lo clave, visible
         t.index = t.index.astype(str)
         t.index.name = D.LABELS.get(dim, dim)
         por_cat = " · ".join(f"{c}: {fnum(v)} qq" for c, v in
