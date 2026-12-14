@@ -17,7 +17,11 @@ BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN, VIOLET, RED = (
 GRAY = "#898781"
 
 CAT_COLORS = {"No conforme": BLUE, "Avería": ORANGE, "Barredura": AQUA,
-              "Rechazado": YELLOW, "(Sin dato)": GRAY}
+              "Rechazado": YELLOW,
+              # tipo de azúcar (vista «Ver por: Tipo de azúcar» del stock): tonos distintos a los de categoría
+              "Blanco": VIOLET, "Blanco Especial": MAGENTA, "Crudo": "#b07a12", "Mezcla": GREEN,
+              "N.A.": "#b5b3ad",
+              "(Sin dato)": GRAY}
 FLOW_COLORS = {"Ingreso": BLUE, "Disolución": ORANGE, "Stock fin de mes": AQUA}
 AGING_ORDER = ["0–30 días", "31–60 días", "61–90 días", "> 90 días"]
 AGING_COLORS = dict(zip(AGING_ORDER, ["#86b6ef", "#3987e5", "#256abf", "#104281"]))
@@ -191,7 +195,7 @@ def etiqueta_otras(dim: str, k: int) -> str:
     return f"Otras ({k} {sing if k == 1 else plu})"
 
 
-def detalle_otras(df: pd.DataFrame, dim: str, n: int, value="qq"):
+def detalle_otras(df: pd.DataFrame, dim: str, n: int, value="qq", por: str = "categoría"):
     """Desplegable «¿Qué incluye Otras?»: lo que quedó fuera de los n principales, por categoría."""
     tot = df.groupby(dim)[value].sum().sort_values(ascending=False)
     if len(tot) <= n:
@@ -210,7 +214,7 @@ def detalle_otras(df: pd.DataFrame, dim: str, n: int, value="qq"):
         t.index.name = D.LABELS.get(dim, dim)
         por_cat = " · ".join(f"{c}: {fnum(v)} qq" for c, v in
                              resto.groupby("categoria")[value].sum().sort_values(ascending=False).items() if v)
-        st.caption(f"Por categoría: {por_cat}. Sube el control «Mostrar los principales» para verlas en el gráfico.")
+        st.caption(f"Por {por}: {por_cat}. Sube el control «Mostrar los principales» para verlas en el gráfico.")
         cfg = {c: st.column_config.NumberColumn(c, format="%.1f") for c in t.columns if c != "Estibas"}
         cfg["Estibas"] = st.column_config.NumberColumn("Estibas", format="%d")
         st.dataframe(t, **WIDE, column_config=cfg, height=min(420, 38 + 35 * len(t)))

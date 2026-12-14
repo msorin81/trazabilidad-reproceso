@@ -43,23 +43,41 @@ if (snap["dias_en_stock"] > 90).any():
     brand.note(f"⚠️ <b>Atención:</b> {ui.fnum(q90)} qq ({ui.fnum((snap['dias_en_stock'] > 90).sum(), 0)} "
                f"estibas) llevan más de 90 días en stock en {D.periodo_label(sel)}.", risk=True)
 
-st.subheader("Evolución del stock de fin de mes por categoría")
-S.grafico_por_categoria(df, "stock", modo="foto", height=360)
+# «Ver por»: los gráficos y la matriz se colorean por categoría o por tipo de azúcar (crudo, blanco, …).
+# Los gráficos trabajan sobre la columna «categoria», así que la vista por tipo la reemplaza en una copia;
+# las tarjetas y el detalle siguen con los datos originales.
+VER = st.radio("Ver por", ["Categoría", "Tipo de azúcar"], horizontal=True, key="stk_ver",
+               help="Categoría: No conforme, Avería… · Tipo de azúcar: Blanco, Blanco Especial, Crudo, Mezcla "
+                    "(columna «Tipo de azúcar» del libro de stock). Cambia los gráficos y la matriz de esta página.")
+POR_TIPO = VER == "Tipo de azúcar"
+POR = "tipo de azúcar" if POR_TIPO else "categoría"
+
+
+def _vista(d: pd.DataFrame) -> pd.DataFrame:
+    return d.assign(categoria=d["tipo_azucar"].fillna("(Sin dato)")) if POR_TIPO else d
+
+
+dv, snapv = _vista(df), _vista(snap)
+
+st.subheader(f"Evolución del stock de fin de mes por {POR}")
+S.grafico_por_categoria(dv, "stock_tipo" if POR_TIPO else "stock", modo="foto", height=360)
+if POR_TIPO and (dv["categoria"] == "(Sin dato)").any():
+    st.caption("«(Sin dato)»: estibas sin tipo de azúcar en el Excel (los libros 2021–2022 no lo traen).")
 
 a, b = st.columns(2)
 with a:
     st.subheader(f"Por causa · {D.periodo_label(sel)}")
     n = st.slider("Mostrar las principales", 5, 30, 15, key="stk_n_causa")
-    ui.show(ui.top_bar(snap, "causa", n=n))
-    ui.detalle_otras(snap, "causa", n)
+    ui.show(ui.top_bar(snapv, "causa", n=n))
+    ui.detalle_otras(snapv, "causa", n, por=POR)
 with b:
     st.subheader(f"Por código de producto · {D.periodo_label(sel)}")
     n2 = st.slider("Mostrar los principales", 5, 30, 15, key="stk_n_cod")
-    ui.show(ui.top_bar(snap, "codigo", n=n2))
-    ui.detalle_otras(snap, "codigo", n2)
+    ui.show(ui.top_bar(snapv, "codigo", n=n2))
+    ui.detalle_otras(snapv, "codigo", n2, por=POR)
 
 st.subheader(f"Antigüedad del stock · {D.periodo_label(sel)}")
-ag = snap.assign(rango=ui.aging_bucket(snap["dias_en_stock"]))
+ag = snapv.assign(rango=ui.aging_bucket(snap["dias_en_stock"]))
 g = ag.groupby(["rango", "categoria"], observed=False)["qq"].sum().reset_index()
 fig = go.Figure()
 for cat in [x for x in ui.CAT_COLORS if x in g["categoria"].unique()]:
@@ -78,18 +96,18 @@ ui.style(fig, height=340)
 ui.headroom(fig, tot_ag.max(), 1.15)
 ui.show(fig)
 
-st.subheader("Matriz categoría × mes (qq)")
+st.subheader(f"Matriz {POR} × mes (qq)")
 # el stock es una foto de cada cierre: no se suma entre meses (se promedia); los meses con hoja pero sin
 # stock cuentan como 0
 hojas = sorted(base["periodo"].unique())
-mt = df.pivot_table(index="categoria", columns="periodo", values="qq", aggfunc="sum", fill_value=0) \
+mt = dv.pivot_table(index="categoria", columns="periodo", values="qq", aggfunc="sum", fill_value=0) \
     .reindex(columns=hojas, fill_value=0)
 mt = mt.loc[[x for x in ui.CAT_COLORS if x in mt.index] + [x for x in mt.index if x not in ui.CAT_COLORS]]
 mt.loc["Total"] = mt.sum()
 prom, maxi = mt.mean(axis=1), mt.max(axis=1)
 mt.columns = [D.periodo_label(x) for x in mt.columns]
 mt["Promedio mensual"], mt["Máximo"] = prom, maxi
-mt.index.name = "Categoría"
+mt.index.name = "Tipo de azúcar" if POR_TIPO else "Categoría"
 ui.show_pivot(mt)
 st.caption("Cada mes es el stock al cierre (una foto): por eso al final se muestran el promedio y el máximo de "
            "los meses, no la suma. Un mes en 0 tiene hoja pero ninguna estiba «Cuantificado».")
