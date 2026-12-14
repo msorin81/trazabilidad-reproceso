@@ -160,6 +160,71 @@ def _canonical(series: pd.Series) -> pd.Series:
     return out.map(lambda x: x[0].upper() + x[1:] if isinstance(x, str) and x else x)
 
 
+# --- Causa de ingreso -------------------------------------------------------
+# Textos de causa que incluyen el nombre de una persona: se reemplazan por un texto sin nombre
+_CAUSA_ANONIMA = [(re.compile(r"^elaboraci[oó]n\s*-\s*.+\s+ensayo\.?$", re.I), "Elaboración - Ensayo")]
+
+# Causas que se escriben con palabras distintas pero son la misma (sobre la clave normalizada)
+_CAUSA_GRUPOS = [
+    (r"^(se pesan ?)?\d* ?tinas?$|^barreduras?$", "Barredura"),
+    (r"^(averias? )?dec?tector metales$", "Detector de metales"),
+    (r"^averias? organic[ao]s?$", "Avería orgánica"),
+    (r"^(presencia )?partes abejas?$", "Partes de abejas"),
+    (r"^tamizaje azucar (a|en) tachos$", "Tamizaje de azúcar en tachos"),
+]
+
+
+def anonimizar_causa(v):
+    if not isinstance(v, str):
+        return v
+    for pat, rep in _CAUSA_ANONIMA:
+        if pat.match(v.strip()):
+            return rep
+    return v
+
+
+def _clave_causa(s: str) -> str:
+    """Clave para agrupar variantes de escritura de una causa SIN mezclar umbrales distintos:
+    «Color superior a 150UI» = «Color > 150 UI»; «Humedad >0,040%» = «Humedad > 0.040 %»;
+    «Retenido malla 30 > 3.0% (5.4%)» = «Retenido malla 30 > 3 %» (el resultado entre paréntesis no cuenta)."""
+    k = _norm_key(s)
+    k = re.sub(r"\((?:[^)]*resultado[^)]*|\s*[\d.,]+\s*%?\s*)\)", " ", k)  # «(Resultado 6.7%)», «( 9.3%)»
+    k = re.sub(r"(?<=\d),(?=\d)", ".", k)                                  # coma decimal → punto
+    k = re.sub(r"\b(mayor|superior)( a)?\b", ">", k)
+    k = re.sub(r"\b(menor|menos)( a)?\b", "<", k)
+    k = re.sub(r"\s*([<>])\s*", r" \1 ", k)                                # «>0.040» = «> 0.040»
+    k = re.sub(r"(\d)([a-z])", r"\1 \2", k)                              # 150ui → 150 ui
+    k = re.sub(r"\d+(?:\.\d+)?", lambda m: f"{float(m.group()):g}", k)     # 0.040 → 0.04 ; 3.0 → 3
+    k = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", k)                              # puntos que no son decimales
+    k = re.sub(r"[%()\-,;:]", " ", k)
+    k = re.sub(r"\b(y|de)\b", " ", k)
+    return re.sub(r"\s+", " ", k).strip()
+
+
+def _rotulo_causa(v: str) -> str:
+    """Rótulo del grupo sin el resultado puntual de una muestra: «% retenido malla 30 > 3.0 (Resultado 6.7%).»
+    → «Retenido malla 30 > 3.0»."""
+    r = re.sub(r"\s*\((?:[^)]*[Rr]esultado[^)]*|\s*[\d.,]+\s*%?\s*)\)", "", v)
+    r = re.sub(r"^%\s*", "", r).rstrip(" .")
+    return (r[0].upper() + r[1:]) if r else v
+
+
+def agrupar_causas(s: pd.Series) -> pd.Series:
+    """Une variantes de escritura de la misma causa y usa el texto más frecuente del grupo."""
+    keys = s.map(lambda x: _clave_causa(x) if isinstance(x, str) else None)
+    fijo = {}
+    for k in keys.dropna().unique():
+        for pat, lab in _CAUSA_GRUPOS:
+            if re.search(pat, k):
+                fijo[k] = lab
+                break
+    counts = pd.DataFrame({"k": keys, "v": s}).dropna().value_counts().reset_index()
+    mejor = counts.sort_values("count", ascending=False).drop_duplicates("k").set_index("k")["v"].to_dict()
+    mejor = {k: _rotulo_causa(v) for k, v in mejor.items()}
+    mejor.update(fijo)
+    return keys.map(lambda k: mejor.get(k) if k is not None else None)
+
+
 def _to_date(v):
     if _is_missing(v):
         return pd.NaT
@@ -411,8 +476,8 @@ def clean_trazabilidad(raw: pd.DataFrame) -> pd.DataFrame:
     for c in ["categoria", "medida_control", "clasificacion",
               "punto_disolucion", "equipo", "tipo_azucar"]:
         df[c] = _canonical(df[c])
-    df["causa"] = _canonical(df["causa_original"])
-    df["causa_original"] = df["causa_original"].map(_clean_text)
+    df["causa_original"] = df["causa_original"].map(_clean_text).map(anonimizar_causa)
+    df["causa"] = agrupar_causas(_canonical(df["causa_original"]))
     df["tipo_azucar"] = df["tipo_azucar"].replace({"N.A": "N.A.", "N.a": "N.A."})
     df["presentacion_kg"] = df["presentacion_kg"].map(_clean_text)
     df["tiquete"] = df["tiquete"].map(_tiquete_key)
@@ -560,6 +625,9 @@ def export_snapshot(datos: dict, data_dir: str, out_dir: str, solo_si_cambia: bo
     os.makedirs(out_dir, exist_ok=True)
     traz = datos["traz"].copy()
     traz[PERSONAL_COLS] = None
+    for c in ("causa", "causa_original"):  # por si un texto de causa trae el nombre de una persona
+        if c in traz:
+            traz[c] = traz[c].map(anonimizar_causa)
     extras = {k: datos[k] for k in SNAP_EXTRA if isinstance(datos.get(k), pd.DataFrame)}
     huella = _huella(traz, datos["tiq"], *extras.values())
     meta_path = os.path.join(out_dir, SNAP_META)

@@ -53,6 +53,7 @@ if dsel.empty:
     ui.no_data()
 else:
     ui.show(ui.top_bar(dsel, dim, n=n))
+    ui.detalle_otras(dsel, dim, n)
 
 st.subheader(f"Matriz {DIMS[dim].lower()} × mes (qq)")
 ui.show_pivot(ui.pivot_month(dsel, dim), height=420)

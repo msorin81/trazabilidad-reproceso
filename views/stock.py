@@ -50,9 +50,11 @@ a, b = st.columns(2)
 with a:
     st.subheader(f"Por causa · {D.periodo_label(sel)}")
     ui.show(ui.top_bar(snap, "causa", n=15))
+    ui.detalle_otras(snap, "causa", 15)
 with b:
     st.subheader(f"Por código de producto · {D.periodo_label(sel)}")
     ui.show(ui.top_bar(snap, "codigo", n=15))
+    ui.detalle_otras(snap, "codigo", 15)
 
 st.subheader(f"Antigüedad del stock · {D.periodo_label(sel)}")
 ag = snap.assign(rango=ui.aging_bucket(snap["dias_en_stock"]))

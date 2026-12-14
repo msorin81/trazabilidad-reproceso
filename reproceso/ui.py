@@ -180,6 +180,41 @@ def stacked_by_category(df: pd.DataFrame, value="qq", x="periodo", title_hover="
     return fig
 
 
+_PLURAL = {"causa": ("causa", "causas"), "codigo": ("código", "códigos")}
+
+
+def etiqueta_otras(dim: str, k: int) -> str:
+    sing, plu = _PLURAL.get(dim, (None, None))
+    if sing is None:
+        base = D.LABELS.get(dim, dim).lower()
+        sing, plu = base, base + ("es" if base[-1:] not in "aeiou" else "s")
+    return f"Otras ({k} {sing if k == 1 else plu})"
+
+
+def detalle_otras(df: pd.DataFrame, dim: str, n: int, value="qq"):
+    """Desplegable «¿Qué incluye Otras?»: lo que quedó fuera de los n principales, por categoría."""
+    tot = df.groupby(dim)[value].sum().sort_values(ascending=False)
+    if len(tot) <= n:
+        return
+    resto = df[df[dim].isin(tot.index[n:])]
+    k = len(tot) - n
+    with st.expander(f"¿Qué incluye «{etiqueta_otras(dim, k)}»? · {fnum(resto[value].sum())} qq "
+                     f"({fnum(resto[value].sum() / tot.sum() * 100)} % del total)"):
+        t = resto.pivot_table(index=dim, columns="categoria", values=value, aggfunc="sum", fill_value=0)
+        t = t[[c for c in CAT_COLORS if c in t.columns] + [c for c in t.columns if c not in CAT_COLORS]]
+        t["Total"] = t.sum(axis=1)
+        t["Estibas"] = resto.groupby(dim).size()
+        t = t.sort_values("Total", ascending=False)
+        t.index = t.index.astype(str)
+        t.index.name = D.LABELS.get(dim, dim)
+        por_cat = " · ".join(f"{c}: {fnum(v)} qq" for c, v in
+                             resto.groupby("categoria")[value].sum().sort_values(ascending=False).items() if v)
+        st.caption(f"Por categoría: {por_cat}. Sube el control «Mostrar los principales» para verlas en el gráfico.")
+        cfg = {c: st.column_config.NumberColumn(c, format="%.1f") for c in t.columns if c != "Estibas"}
+        cfg["Estibas"] = st.column_config.NumberColumn("Estibas", format="%d")
+        st.dataframe(t, **WIDE, column_config=cfg, height=min(420, 38 + 35 * len(t)))
+
+
 def top_bar(df: pd.DataFrame, dim: str, value="qq", n=15, label: str | None = None,
             by_category=True) -> go.Figure:
     """Barras horizontales Top-N de una dimensión; apiladas por categoría."""
@@ -187,8 +222,9 @@ def top_bar(df: pd.DataFrame, dim: str, value="qq", n=15, label: str | None = No
     top = list(tot.head(n).index)
     d = df.copy()
     if len(tot) > n:
-        d[dim] = d[dim].where(d[dim].isin(top), "Otras")
-        top.append("Otras")
+        otras = etiqueta_otras(dim, len(tot) - n)
+        d[dim] = d[dim].where(d[dim].isin(top), otras)
+        top.append(otras)
     fig = go.Figure()
     if dim == "categoria":
         g = d.groupby(dim, as_index=False)[value].sum()

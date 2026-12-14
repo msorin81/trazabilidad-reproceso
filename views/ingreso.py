@@ -31,6 +31,7 @@ with a:
         ui.no_data()
     else:
         ui.show(ui.top_bar(dsel, "causa", n=n))
+        ui.detalle_otras(dsel, "causa", n)
 with b:
     st.subheader("Por código de producto")
     n2 = st.slider("Mostrar los principales", 5, 30, 15, key="ing_n_cod")
@@ -38,6 +39,7 @@ with b:
         ui.no_data()
     else:
         ui.show(ui.top_bar(dsel, "codigo", n=n2))
+        ui.detalle_otras(dsel, "codigo", n2)
 
 st.subheader("Matriz categoría × mes (qq)")
 ui.show_pivot(ui.pivot_month(df, "categoria"))
