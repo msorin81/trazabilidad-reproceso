@@ -72,6 +72,27 @@ def _lineas_foto(d: pd.DataFrame, cats: list[str]) -> list[str]:
     return out
 
 
+def aplicar(df: pd.DataFrame, sel: list[tuple], destino: str = "Estos gráficos") -> pd.DataFrame:
+    """Filtra `df` con lo elegido en el gráfico mensual y deja una nota de qué se está mostrando."""
+    if not sel:
+        st.caption(f"{destino} muestran todo el filtro de la barra lateral. Haz clic en el gráfico mensual "
+                   "(p. ej. en Avería de un mes, o en «Sumar todo el periodo · Avería») para ver aquí solo eso.")
+        return df
+    d = _filas_elegidas(df, sel)
+    meses_sel = sorted({m for m, _ in sel})
+    elegidas = sorted({c for _, c in sel if c is not None},
+                      key=lambda x: list(ui.CAT_COLORS).index(x) if x in ui.CAT_COLORS else 99)
+    if not elegidas:
+        cats = "todas las categorías"
+    else:
+        cats = ", ".join(elegidas) + (" + meses completos" if any(c is None for _, c in sel) else "")
+    st.markdown(f"<div style='border-left:4px solid #D35E13;padding:4px 10px;margin:2px 0 6px;font-size:.92rem'>"
+                f"🔎 {destino} muestran <b>lo elegido en el gráfico mensual</b>: {_etiqueta_meses(meses_sel)} · "
+                f"{cats} · <b>{ui.fnum(d['qq'].sum())} qq</b>. Quita la selección en el gráfico para ver todo."
+                f"</div>", unsafe_allow_html=True)
+    return d
+
+
 def grafico_por_categoria(df: pd.DataFrame, key: str, modo: str = "suma", height: int = 370) -> list[tuple]:
     """Dibuja botones «todo el periodo», ayuda, gráfico apilado seleccionable y tarjeta. Devuelve la selección."""
     meses = sorted(pd.to_datetime(df["periodo"].unique()))

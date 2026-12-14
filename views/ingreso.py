@@ -20,26 +20,33 @@ ui.kpi(k[2], "Estibas", ui.fnum(len(df), 0))
 ui.kpi(k[3], "Causas distintas", ui.fnum(df["causa"].nunique(), 0))
 
 st.subheader("Ingreso mensual por categoría")
-S.grafico_por_categoria(df, "ing", modo="suma", height=380)
+sel = S.grafico_por_categoria(df, "ing", modo="suma", height=380)
+dsel = S.aplicar(df, sel, "Los gráficos por causa y por código, la matriz por causa y el detalle")
 
 a, b = st.columns(2)
 with a:
     st.subheader("Por causa de ingreso")
     n = st.slider("Mostrar las principales", 5, 30, 15, key="ing_n_causa")
-    ui.show(ui.top_bar(df, "causa", n=n))
+    if dsel.empty:
+        ui.no_data()
+    else:
+        ui.show(ui.top_bar(dsel, "causa", n=n))
 with b:
     st.subheader("Por código de producto")
     n2 = st.slider("Mostrar los principales", 5, 30, 15, key="ing_n_cod")
-    ui.show(ui.top_bar(df, "codigo", n=n2))
+    if dsel.empty:
+        ui.no_data()
+    else:
+        ui.show(ui.top_bar(dsel, "codigo", n=n2))
 
 st.subheader("Matriz categoría × mes (qq)")
 ui.show_pivot(ui.pivot_month(df, "categoria"))
 
 with st.expander("Matriz causa × mes (qq)"):
-    ui.show_pivot(ui.pivot_month(df, "causa"), height=420)
+    ui.show_pivot(ui.pivot_month(dsel, "causa"), height=420)
 
 with st.expander("Detalle de registros ingresados"):
-    ui.detail_table(df.sort_values("fecha_ingreso", ascending=False),
+    ui.detail_table(dsel.sort_values("fecha_ingreso", ascending=False),
                     ["periodo", "estiba", "qq", "estado", "categoria", "codigo", "fecha_produccion_txt",
                      "fecha_ingreso", "rango_marcacion", "causa", "tipo_azucar", "presentacion_kg",
                      "observaciones"], key="ing", filename="ingreso_reproceso")

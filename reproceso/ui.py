@@ -219,6 +219,9 @@ def top_bar(df: pd.DataFrame, dim: str, value="qq", n=15, label: str | None = No
                      title_text=None, automargin=True, showgrid=False, tickformat=None, rangemode=None)
     fig.update_xaxes(title_text="Quintales", range=[0, (totals.max() or 1) * 1.3],
                      showgrid=True, tickformat=",.0f", nticks=5, tickangle=0)
+    # la leyenda solo identifica colores: ocultar una serie con clic dejaría totales y orden desactualizados
+    # (para filtrar se usa la selección del gráfico mensual o la barra lateral)
+    fig.update_layout(legend_itemclick=False, legend_itemdoubleclick=False)
     return fig
 
 

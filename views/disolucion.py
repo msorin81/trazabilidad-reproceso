@@ -42,19 +42,23 @@ ui.kpi(k[3], "Días prom. en stock", ui.fnum(df["dias_en_stock"].mean()),
        help="Promedio de días entre la fecha de ingreso y la fecha de reproceso.")
 
 st.subheader("Disolución mensual por categoría")
-S.grafico_por_categoria(df, "dis", modo="suma", height=360)
+sel = S.grafico_por_categoria(df, "dis", modo="suma", height=360)
 
 st.caption("📈 El comparativo del año actual frente a los anteriores está en el módulo **Histórico interanual** (menú *Seguimiento*).")
 
 st.subheader(f"Disolución por {DIMS[dim].lower()}")
+dsel = S.aplicar(df, sel, "El gráfico, la matriz y el detalle de abajo")
 n = st.slider("Mostrar los principales", 5, 30, 15, key="dis_n")
-ui.show(ui.top_bar(df, dim, n=n))
+if dsel.empty:
+    ui.no_data()
+else:
+    ui.show(ui.top_bar(dsel, dim, n=n))
 
 st.subheader(f"Matriz {DIMS[dim].lower()} × mes (qq)")
-ui.show_pivot(ui.pivot_month(df, dim), height=420)
+ui.show_pivot(ui.pivot_month(dsel, dim), height=420)
 
 with st.expander("Detalle de registros disueltos"):
-    ui.detail_table(df.sort_values("fecha_reproceso", ascending=False),
+    ui.detail_table(dsel.sort_values("fecha_reproceso", ascending=False),
                     ["periodo", "estiba", "qq", "estado", "categoria", "codigo", "fecha_ingreso", "causa",
                      "fecha_reproceso", "dias_en_stock", "tiquete", "equipo", "medida_control",
                      "punto_disolucion", "resp_laboratorio", "resp_elaboracion", "autoriza", "tipo_azucar",
