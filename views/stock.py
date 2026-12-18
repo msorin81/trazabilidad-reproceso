@@ -107,13 +107,11 @@ for cat in [x for x in ui.CAT_COLORS if x in g["categoria"].unique()]:
     fig.add_bar(x=s["rango"].astype(str), y=s["qq"], name=cat, marker_color=ui.cat_color(cat),
                 hovertemplate=f"%{{x}}<br>{cat}: %{{y:,.1f}} qq<extra></extra>")
 fig.update_layout(barmode="stack")
-tot_ag = g.groupby("rango", observed=False)["qq"].sum().reindex(ui.AGING_ORDER).fillna(0)
-ui.add_totals(fig, tot_ag.index, tot_ag.values)
-fig.update_traces(selector=dict(type="bar"), texttemplate="%{y:,.1f}", textposition="inside")
+fig.update_traces(selector=dict(type="bar"), textposition="inside", insidetextanchor="middle")
 fig.for_each_trace(lambda tr: tr.update(textfont_color=ui.tinta(tr.marker.color)) if tr.type == "bar" else None)
 fig.update_xaxes(categoryorder="array", categoryarray=ui.AGING_ORDER)
 ui.style(fig, height=340)
-ui.headroom(fig, tot_ag.max(), 1.15)
+ui.rotular_apiladas(fig)  # cifras pequeñas encima de la barra, bajo el total
 ui.show(fig)
 
 st.subheader(f"Matriz {POR} × mes (qq)")

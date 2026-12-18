@@ -135,7 +135,8 @@ def grafico_por_categoria(df: pd.DataFrame, key: str, modo: str = "suma", height
             titulo = (f"<b>{_etiqueta_meses(meses_sel)}</b>  <span style='color:#6D6E71'>"
                       f"({n_m} {'mes' if n_m == 1 else 'meses'})</span>")
         ui.tarjeta(fig, titulo, lineas)
-        ui.headroom(fig, df.groupby("periodo")["qq"].sum().max(), 1.55 + 0.07 * len(lineas))
+        extra = (fig.layout.meta or {}).get("lineas_extra", 0) if isinstance(fig.layout.meta, dict) else 0
+        ui.headroom(fig, df.groupby("periodo")["qq"].sum().max(), 1.55 + 0.07 * (len(lineas) + extra))
         ui.resaltar_seleccion(fig, sel)
     ui.show_seleccionable_cat(fig, key)
     return sel

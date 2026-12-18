@@ -251,14 +251,16 @@ with b:
                         textposition="inside", textfont_color=ui.tinta(col),
                         hovertemplate=f"%{{x}} · {t}: %{{y:,.1f}} qq<extra></extra>")
         fig.update_layout(barmode="stack")
-        ui.add_totals(fig, gz["zona"], gz["qq"])
         fig.update_xaxes(categoryorder="array", categoryarray=list(gz["zona"]))
     else:
         fig = go.Figure(go.Bar(x=gz["zona"], y=gz["qq"], marker_color=ui.BLUE,
                                text=[ui.fnum(v) for v in gz["qq"]], textposition="outside",
                                hovertemplate="%{x}: %{y:,.1f} qq<extra></extra>"))
     ui.style(fig, height=max(260, 60 + 42 * len(g)), legend=POR_TIPO)
-    ui.headroom(fig, gz["qq"].max(), 1.2)
+    if POR_TIPO:
+        ui.rotular_apiladas(fig)  # cifras pequeñas encima de la barra, bajo el total
+    else:
+        ui.headroom(fig, gz["qq"].max(), 1.2)
     ui.show(fig)
 
 # ---------------------------------------------------------------------------

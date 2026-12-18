@@ -183,14 +183,58 @@ def stacked_by_category(df: pd.DataFrame, value="qq", x="periodo", title_hover="
                             line=dict(color=cat_color(cat), width=2),
                             hovertemplate=f"{cat}: %{{y:,.1f}} qq<extra></extra>")
     fig.update_layout(barmode="stack")
-    if kind == "bar" and len(order) > 1:
-        tot = g.groupby(x)[value].sum()
-        if len(tot) <= 24:  # con muchos meses los totales se amontonan; quedan en el tooltip
-            add_totals(fig, tot.index, tot.values)
-        headroom(fig, tot.max(), 1.12)
-    elif kind == "bar":
-        headroom(fig, g[value].max(), 1.12)
+    if kind == "bar":
+        rotular_apiladas(fig)
     return fig
+
+
+def rotular_apiladas(fig: go.Figure, umbral: float = 0.075, dec: int = 1, max_x: int = 24) -> int:
+    """Etiquetas de barras verticales apiladas sin perder ninguna cifra.
+    Los segmentos grandes llevan su cifra adentro; los pequeños (< umbral del total máximo), que no caben,
+    se listan ENCIMA de la barra, debajo del total, con un ■ del color de su serie («2.161,0 / ■ 752,0»).
+    Devuelve el número máximo de líneas extra (para dar espacio arriba). Con muchos meses (> max_x) solo
+    quedan las cifras que caben y el detalle en el tooltip."""
+    bars = [t for t in fig.data if t.type == "bar" and t.orientation in (None, "v") and t.x is not None]
+    if not bars:
+        return 0
+    tot: dict = {}
+    n_seg: dict = {}  # segmentos con valor en cada barra
+    for t in bars:
+        for xv, yv in zip(t.x, t.y):
+            tot[xv] = tot.get(xv, 0) + (yv or 0)
+            n_seg[xv] = n_seg.get(xv, 0) + (1 if yv else 0)
+    if not tot:
+        return 0
+    mx = max(tot.values()) or 1
+    if len(tot) > max_x:
+        headroom(fig, mx, 1.12)
+        return 0
+    solo = len(bars) == 1
+    extra = {k: [] for k in tot}
+    for t in reversed(bars):  # de arriba hacia abajo en la pila
+        col = t.marker.color if isinstance(t.marker.color, str) else GRAY
+        txt = []
+        for xv, yv in zip(t.x, t.y):
+            if solo or not yv:
+                txt.append("")
+            elif n_seg[xv] == 1 and yv < umbral * mx:  # única serie del mes: el total ya muestra la cifra
+                txt.append("")
+            elif yv < umbral * mx:
+                extra[xv].append(f"<span style='color:{col}'>■</span> {fnum(yv, dec)}")
+                txt.append("")
+            else:
+                txt.append(fnum(yv, dec))
+        t.update(text=txt, texttemplate="%{text}")
+    xs = list(tot)
+    etiquetas = [f"<b>{fnum(tot[k], dec)}</b>" + "".join("<br>" + l for l in extra[k]) if tot[k] else ""
+                 for k in xs]
+    fig.add_scatter(x=xs, y=[tot[k] for k in xs], mode="text", text=etiquetas, textposition="top center",
+                    showlegend=False, hoverinfo="skip", cliponaxis=False,
+                    textfont=dict(size=round(11 * _scale()), color="#1A1A1A"))
+    n = max((len(v) for v in extra.values()), default=0)
+    headroom(fig, mx, 1.12 + 0.07 * n)
+    fig.update_layout(meta={"lineas_extra": n})
+    return n
 
 
 _PLURAL = {"causa": ("causa", "causas"), "codigo": ("código", "códigos")}
