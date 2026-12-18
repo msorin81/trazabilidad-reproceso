@@ -231,8 +231,10 @@ def rotular_apiladas(fig: go.Figure, umbral: float = 0.075, dec: int = 1, max_x:
     fig.add_scatter(x=xs, y=[tot[k] for k in xs], mode="text", text=etiquetas, textposition="top center",
                     showlegend=False, hoverinfo="skip", cliponaxis=False,
                     textfont=dict(size=round(11 * _scale()), color="#1A1A1A"))
+    # espacio arriba según las líneas de la barra MÁS ALTA con rótulos extra (el total + sus cifras pequeñas)
     n = max((len(v) for v in extra.values()), default=0)
-    headroom(fig, mx, 1.12 + 0.07 * n)
+    need = max((tot[k] / mx) * (1.10 + 0.085 * (len(extra[k]) + 1)) for k in xs)
+    headroom(fig, mx, max(1.15, need))
     fig.update_layout(meta={"lineas_extra": n})
     return n
 
@@ -361,9 +363,17 @@ def detail_table(df: pd.DataFrame, cols: list[str], key: str, filename: str, hei
         lab = D.LABELS.get(c, c)
         if c.startswith("fecha") and c != "fecha_produccion_txt" or c == "periodo":
             cfg[lab] = st.column_config.DateColumn(lab, format="YYYY-MM-DD" if c != "periodo" else "MMM YYYY")
-        elif c in ("qq", "qq_tiquete", "qq_fisico", "qq_enteros", "diferencia"):
-            cfg[lab] = st.column_config.NumberColumn(lab, format="%.1f")
-    st.dataframe(view, **WIDE, hide_index=True, column_config=cfg, height=height)
+    # cantidades en formato es-CO (40,0) como en los gráficos; siguen siendo números para ordenar
+    num = [D.LABELS.get(c, c) for c in cols
+           if c in ("qq", "qq_tiquete", "qq_fisico", "qq_enteros", "diferencia")]
+    num = [c for c in num if c in view.columns and pd.api.types.is_numeric_dtype(view[c])]
+    if num and view.size <= 200_000:  # pandas limita el estilo a ~262 mil celdas
+        datos = view.style.format(lambda v: fnum(v), subset=num)
+    else:
+        datos = view
+        for c in num:
+            cfg[c] = st.column_config.NumberColumn(c, format="%.1f")
+    st.dataframe(datos, **WIDE, hide_index=True, column_config=cfg, height=height)
     st.download_button("⬇️ Descargar Excel", to_excel_bytes({"datos": view}),
                        file_name=f"{filename}.xlsx", key=f"dl_{key}",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
