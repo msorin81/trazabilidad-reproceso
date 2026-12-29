@@ -1,5 +1,5 @@
 {
-  "publicado": "2026-12-29T07:00",
+  "publicado": "2026-12-29T11:44",
   "archivos": [
     {
       "archivo": "2021-Stock-Reproceso.xlsm",
@@ -23,19 +23,19 @@
     },
     {
       "archivo": "2026-Stock-Reproceso.xlsm",
-      "modificado": "2026-12-28T13:38"
+      "modificado": "2026-12-29T11:42"
     },
     {
       "archivo": "2026-Inventario_Fisico_Reproceso.xlsx",
-      "modificado": "2026-12-16T11:17"
+      "modificado": "2026-12-29T11:44"
     }
   ],
-  "ultimo_movimiento": "2026-12-28",
-  "registros_trazabilidad": 11152,
-  "registros_tiquetes": 951,
+  "ultimo_movimiento": "2026-12-29",
+  "registros_trazabilidad": 11153,
+  "registros_tiquetes": 953,
   "avisos": [
     "2026-Inventario_Fisico_Reproceso.xlsx · 2026-02-25: celdas que no tienen la forma «qq-estiba»: D17: «7 tinas»"
   ],
-  "inventario_ultima_fecha": "2026-12-16",
-  "huella": "cb896e3492eecf5b1f6731817850a116bc9bb54abdb5fe86a7ed4fad4ea2e00d"
+  "inventario_ultima_fecha": "2026-12-30",
+  "huella": "228a1ca3a9fc5a6da706c38c41a4835f3b761b629dc54f84a68d19979426b86e"
 }
