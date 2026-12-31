@@ -1,5 +1,5 @@
 {
-  "publicado": "2026-12-30T11:58",
+  "publicado": "2026-12-31T05:54",
   "archivos": [
     {
       "archivo": "2021-Stock-Reproceso.xlsm",
@@ -37,5 +37,5 @@
     "2026-Inventario_Fisico_Reproceso.xlsx · 2026-02-25: celdas que no tienen la forma «qq-estiba»: D17: «7 tinas»"
   ],
   "inventario_ultima_fecha": "2026-12-30",
-  "huella": "673ca5e6505da8dc5ee91b758e7ae6e1c75b8994a6686bc6114c7e1706717ac1"
+  "huella": "dc8528c95604491444664c45732b9dd11a93aa3cde0b10555a3d8478b665dfe7"
 }
